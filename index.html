@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>New Year 2027 Fireworks</title>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@500;800&family=Nunito:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--aqua:#19e6e0;--splash:#7df9ff;--foam:#e9feff;--deep:#063a4a;--abyss:#02121c}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden}
+body{font-family:Nunito,system-ui,sans-serif;color:var(--foam);background:
+ radial-gradient(60% 45% at 12% 82%,#0fb9c455,transparent 70%),
+ radial-gradient(50% 40% at 90% 70%,#19e6e03d,transparent 70%),
+ linear-gradient(var(--abyss) 20%,var(--deep) 80%)}
+canvas{position:fixed;left:0;display:block}
+#fx{top:0;width:100%;height:100%;touch-action:none}
+#water{bottom:0;width:100%;height:20%;pointer-events:none;background:linear-gradient(#0a7d8c66,#02121ccc);border-top:2px solid #7df9ff88;box-shadow:0 -6px 30px #19e6e055}
+#stage{position:fixed;inset:0 0 20%;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:16px;pointer-events:none}
+h1,.num{font-family:Unbounded,system-ui,sans-serif;font-weight:800;background:linear-gradient(#fff 25%,var(--splash) 55%,var(--aqua));-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 18px #19e6e088)}
+h1{font-size:clamp(2rem,8vw,5.5rem);line-height:1.15}
+#msg{margin:14px auto 0;max-width:34ch;font-size:clamp(1.05rem,3vw,1.6rem);font-weight:700;text-shadow:0 2px 12px #000,0 0 4px #000;white-space:pre-line}
+#lead{font-size:clamp(1rem,3vw,1.5rem);margin-bottom:18px;color:var(--splash)}
+#clock{display:flex;gap:clamp(10px,3vw,36px)}
+.num{display:block;font-size:clamp(2.6rem,12vw,9rem);line-height:1.1;font-variant-numeric:tabular-nums}
+.final .num{font-size:min(48vw,44vh)}
+button,textarea{font:inherit;color:var(--foam)}
+button{cursor:pointer;border:1px solid #7df9ff66;background:#06303dcc;border-radius:99px;padding:9px 16px;font-weight:700}
+button.on{background:var(--aqua);color:var(--abyss);border-color:var(--aqua)}
+button:focus-visible,textarea:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#open{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));opacity:.75}
+#panel{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(440px,calc(100% - 20px));max-height:85%;overflow:auto;padding:16px;border-radius:22px;background:#031c27ee;border:1px solid #7df9ff55;display:grid;gap:12px}
+.row{display:flex;gap:8px}.row>button{flex:1}
+label{font-weight:700;display:grid;gap:6px}
+textarea{width:100%;resize:vertical;background:#0006;border:1px solid #7df9ff55;border-radius:12px;padding:10px}
+.pill{position:fixed;left:50%;transform:translateX(-50%);top:calc(12px + env(safe-area-inset-top));background:#06303dee;border:1px solid var(--aqua);border-radius:99px;padding:8px 16px;width:max-content;max-width:94%;text-align:center;font-size:.95rem;pointer-events:none}
+#toast{top:calc(62px + env(safe-area-inset-top));border-color:#ffd166}
+</style>
+</head>
+<body>
+<canvas id="fx"></canvas>
+<canvas id="water"></canvas>
+
+<main id="stage">
+  <section id="count">
+    <p id="lead">Counting down to 2027</p>
+    <div id="clock"></div>
+  </section>
+  <section id="greet" hidden>
+    <h1>Happy New Year<br>2027</h1>
+    <p id="msg"></p>
+  </section>
+</main>
+
+<div class="pill" id="hint">Tap once so sound can play at midnight</div>
+<div class="pill" id="toast" role="status" hidden></div>
+
+<button id="open">Show controls</button>
+<div id="panel" hidden>
+  <div class="row"><button id="mCount" class="on">Countdown</button><button id="mDemo">Demo</button></div>
+  <div class="row" id="tracks"><button class="on">Auld Lang Syne(JD'S BEAT) 1</button><button>Auld Lang Syne(JD'S BEAT) 2</button><button>Auld Lang Syne(Original)</button></div>
+  <div class="row"><button id="sfx" aria-pressed="false">Firework sounds: off</button></div>
+  <label>Your message<textarea id="text" rows="2" maxlength="160"></textarea></label>
+  <div class="row"><button id="test">Test 10s countdown</button><button id="full">Fullscreen</button></div>
+  <div class="row"><button id="hide">Hide controls</button></div>
+</div>
+
+<audio id="music" loop preload="auto"></audio>
+
+<script>
+// Edit your default message here
+const MESSAGE = "May your year overflow with joy, good health,\nand brand-new adventures!";
+const NEW_YEAR = new Date(2027, 0, 1).getTime(); // midnight, device local time
+
+const $ = id => document.getElementById(id);
+const fx = $('fx'), ctx = fx.getContext('2d'), water = $('water'), wctx = water.getContext('2d');
+const music = $('music');
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = a => a[Math.random() * a.length | 0];
+const HUES = [0, 25, 48, 110, 175, 205, 270, 320];
+
+let W, H, D, S, mode = 'countdown', target = NEW_YEAR, party = false;
+let rockets = [], sparks = [], flashes = [], nextLaunch = 0;
+
+function resize() {
+  D = Math.min(devicePixelRatio || 1, 2);
+  W = innerWidth; H = innerHeight;
+  S = Math.max(.55, Math.min(Math.min(W, H) / 750, 1.5));
+  fx.width = W * D; fx.height = H * D;
+  water.width = W; water.height = H * .2;
+  ctx.setTransform(D, 0, 0, D, 0, 0);
+}
+addEventListener('resize', resize); resize();
+const showing = () => mode === 'demo' || party;
+
+/* ---------- fireworks ---------- */
+function launch(tx = rand(W * .1, W * .9), ty = rand(H * .08, H * .45)) {
+  rockets.push({ x0: tx + rand(-80, 80), tx, ty, t: 0, T: rand(55, 80), x: null, y: H * .8 });
+  sndLaunch(tx);
+}
+
+function burst(x, y) {
+  const type = pick(['peony', 'peony', 'chrys', 'ring', 'willow', 'crackle', 'double', 'heart']);
+  const hue = type === 'willow' ? 42 : pick(HUES), hue2 = pick(HUES);
+  const n = type === 'ring' || type === 'heart' ? 80 : 150;
+  const sp = rand(4.5, 7.5) * S, tilt = rand(.35, 1);
+  for (let i = 0; i < n && sparks.length < 4500; i++) {
+    const a = i / n * Math.PI * 2, v = sp * Math.random() ** .3;
+    let vx = Math.cos(a * 7.31) * v, vy = Math.sin(a * 7.31) * v, h = hue;
+    if (type === 'ring') { vx = Math.cos(a) * sp; vy = Math.sin(a) * sp * tilt; }
+    if (type === 'heart') {
+      vx = Math.sin(a) ** 3 * sp;
+      vy = -(13 * Math.cos(a) - 5 * Math.cos(2 * a) - 2 * Math.cos(3 * a) - Math.cos(4 * a)) / 16 * sp;
+      h = 340;
+    }
+    if (type === 'double' && v < sp * .82) h = hue2;
+    const life = type === 'willow' ? rand(130, 190) : type === 'chrys' ? rand(80, 120) : rand(55, 90);
+    sparks.push({ x, y, vx, vy, h, life, max: life,
+      drag: type === 'willow' ? .95 : .962,
+      g: type === 'willow' ? .045 : .055,
+      w: type === 'chrys' ? 2.6 : 2,
+      tw: type === 'crackle' });
+  }
+  flashes.push({ x, y, hue, a: 1 });
+  sndBoom(x, type === 'crackle');
+}
+
+let last = performance.now();
+function frame(now) {
+  const k = Math.min((now - last) / 16.67, 3); last = now;
+  if (showing() && now > nextLaunch) {
+    for (let i = pick([1, 1, 2, 3]); i--;) launch();
+    nextLaunch = now + rand(450, 1100);
+  }
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = `rgba(0,0,0,${.2 * k})`;
+  ctx.fillRect(0, 0, W, H);
+  ctx.globalCompositeOperation = 'lighter';
+  ctx.lineCap = 'round';
+
+  rockets = rockets.filter(r => {
+    r.t += k;
+    const p = Math.min(r.t / r.T, 1), x = r.x0 + (r.tx - r.x0) * p, y = H * .8 - (H * .8 - r.ty) * (1 - (1 - p) ** 2);
+    line(r.x ?? x, r.y, x + rand(-1, 1), y, '#ffe6b0', 2.5);
+    r.x = x; r.y = y;
+    if (p < 1) return true;
+    burst(x, y);
+  });
+
+  sparks = sparks.filter(s => {
+    const px = s.x, py = s.y;
+    s.vx *= s.drag ** k; s.vy = s.vy * s.drag ** k + s.g * k;
+    s.x += s.vx * k; s.y += s.vy * k; s.life -= k;
+    const f = s.life / s.max;
+    if (f <= 0) return false;
+    if (!(s.tw && f < .6 && Math.random() < .55))
+      line(px, py, s.x, s.y, `hsla(${s.h},100%,${f > .8 ? 85 : 62}%,${Math.min(1, f * 1.7)})`, s.w);
+    return true;
+  });
+
+  flashes = flashes.filter(f => {
+    const R = 150 * S, g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, R);
+    g.addColorStop(0, `hsla(${f.hue},100%,75%,${f.a * .35})`);
+    g.addColorStop(1, 'transparent');
+    ctx.fillStyle = g;
+    ctx.fillRect(f.x - R, f.y - R, R * 2, R * 2);
+    return (f.a -= .14 * k) > 0;
+  });
+
+  // rippling reflection on the water
+  wctx.clearRect(0, 0, W, water.height);
+  wctx.globalAlpha = .45;
+  for (let y = 0; y < water.height; y += 3) {
+    const sy = H * .8 - y * 2.6 - 3;
+    if (sy < 0) break;
+    wctx.drawImage(fx, 0, sy * D, fx.width, 3 * D, Math.sin(y * .18 + now / 280) * (2 + y * .07), y, W, 3);
+  }
+  requestAnimationFrame(frame);
+}
+function line(x1, y1, x2, y2, color, width) {
+  ctx.strokeStyle = color; ctx.lineWidth = width;
+  ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+}
+requestAnimationFrame(frame);
+
+/* ---------- synthesized firework sounds ---------- */
+let ac, out, verb, noiseBuf, sfxOn = false;
+function initAudio() {
+  const AC = window.AudioContext || window.webkitAudioContext;
+  if (ac || !AC) return;
+  ac = new AC();
+  out = ac.createDynamicsCompressor(); out.connect(ac.destination);
+  const buffer = (sec, shape) => {
+    const b = ac.createBuffer(2, ac.sampleRate * sec, ac.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = b.getChannelData(c);
+      for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * shape(i / d.length);
+    }
+    return b;
+  };
+  noiseBuf = buffer(2, () => 1);
+  verb = ac.createConvolver(); verb.buffer = buffer(2.8, p => (1 - p) ** 3);
+  const wet = ac.createGain(); wet.gain.value = .25;
+  verb.connect(wet); wet.connect(out);
+}
+function voice(src, t, dur, vol, x, filter, f1, f2) {
+  const g = ac.createGain();
+  g.gain.setValueAtTime(.0001, t);
+  g.gain.exponentialRampToValueAtTime(vol, t + .006);
+  g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+  let node = src;
+  if (filter) {
+    const f = ac.createBiquadFilter(); f.type = filter;
+    f.frequency.setValueAtTime(f1, t); f.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    node.connect(f); node = f;
+  }
+  node.connect(g);
+  let end = g;
+  if (ac.createStereoPanner) { end = ac.createStereoPanner(); end.pan.value = (x / W) * 1.6 - .8; g.connect(end); }
+  end.connect(out); end.connect(verb);
+  src.start(t, src.buffer ? Math.random() : 0); src.stop(t + dur + .05);
+}
+const noise = () => { const s = ac.createBufferSource(); s.buffer = noiseBuf; return s; };
+const tone = (t, a, b, dur) => {
+  const o = ac.createOscillator();
+  o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + dur);
+  return o;
+};
+const audible = () => sfxOn && ac && ac.state === 'running' && !document.hidden;
+function sndLaunch(x) {
+  if (!audible()) return;
+  const t = ac.currentTime;
+  voice(noise(), t, .8, .08, x, 'bandpass', 500, 2600);
+  if (Math.random() < .4) voice(tone(t, 900, 2100, .9), t, .9, .025, x);
+}
+function sndBoom(x, crackle) {
+  if (!audible()) return;
+  const t = ac.currentTime + rand(.05, .25); // sound arrives after the flash
+  voice(noise(), t, .09, .5, x, 'highpass', 1800, 900);
+  voice(noise(), t, rand(1.1, 1.7), .7, x, 'lowpass', 1400, 70);
+  voice(tone(t, 110, 32, .6), t, .6, .8, x);
+  for (let i = 0, n = crackle ? 60 : 14; i < n; i++)
+    voice(noise(), t + rand(.3, 1.4), .025, rand(.04, .2), x + rand(-90, 90), 'highpass', 3000, 2500);
+}
+
+/* ---------- music ---------- */
+let track = 1, wantMusic = false, unlocked = false, toastTimer;
+function toast(text) {
+  $('toast').textContent = text; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').hidden = true, 4500);
+}
+music.onerror = () => toast(`music${track}.mp3 not found. Put it in the same folder as this page.`);
+function setTrack(n) {
+  track = n; music.src = `music${n}.mp3`;
+  [...$('tracks').children].forEach((b, i) => b.classList.toggle('on', i === n - 1));
+}
+function playMusic() {
+  wantMusic = true; music.muted = false;
+  music.play().then(() => $('hint').hidden = true).catch(e => {
+    if (e.name === 'NotAllowedError') { $('hint').textContent = 'Tap anywhere to start the music'; $('hint').hidden = false; }
+  });
+}
+function stopMusic() { wantMusic = false; music.pause(); music.currentTime = 0; }
+
+// Browsers only allow sound after a tap or key press
+function unlock() {
+  initAudio(); ac?.resume();
+  navigator.wakeLock?.request('screen').catch(() => {});
+  if (wantMusic) { if (music.paused) playMusic(); }
+  else if (!unlocked) {
+    music.muted = true;
+    music.play().then(() => { if (!wantMusic) music.pause(); music.muted = false; }).catch(() => music.muted = false);
+  }
+  unlocked = true; $('hint').hidden = true;
+}
+addEventListener('click', unlock, true);
+addEventListener('keydown', unlock, true);
+
+/* ---------- modes and countdown ---------- */
+function setMode(m, to = NEW_YEAR) {
+  mode = m; target = to; party = false;
+  rockets = []; sparks = []; stopMusic();
+  $('mCount').classList.toggle('on', m === 'countdown');
+  $('mDemo').classList.toggle('on', m === 'demo');
+  $('count').hidden = m !== 'countdown'; $('greet').hidden = true;
+  if (m === 'demo') { nextLaunch = 0; playMusic(); }
+  tick();
+}
+function tick() {
+  if (mode !== 'countdown' || party) return;
+  const ms = target - Date.now();
+  if (ms <= 0) {
+    party = true; nextLaunch = 0;
+    $('count').hidden = true; $('greet').hidden = false;
+    playMusic();
+    for (let i = 0; i < 7; i++) launch(W * (i + 1) / 8, H * rand(.08, .35));
+    return;
+  }
+  const s = Math.ceil(ms / 1000), final = s <= 10;
+  const parts = final ? [s] : [s / 86400 | 0, (s / 3600 | 0) % 24, (s / 60 | 0) % 60, s % 60];
+  $('count').classList.toggle('final', final);
+  $('lead').textContent = final ? 'Get ready!' : 'Counting down to 2027';
+  $('clock').innerHTML = parts.map((v, i) =>
+    `<div><span class="num">${String(v).padStart(2, '0')}</span>${final ? '' : ['days', 'hours', 'minutes', 'seconds'][i]}</div>`).join('');
+}
+setInterval(tick, 100);
+
+/* ---------- controls ---------- */
+const controls = open => { $('panel').hidden = !open; $('open').hidden = open; };
+$('open').onclick = () => controls(true);
+$('hide').onclick = () => controls(false);
+$('mCount').onclick = () => setMode('countdown');
+$('mDemo').onclick = () => setMode('demo');
+$('test').onclick = () => { setMode('countdown', Date.now() + 10000); controls(false); };
+$('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.();
+[...$('tracks').children].forEach((b, i) => b.onclick = () => {
+  if (track === i + 1 && showing() && !music.paused) return stopMusic();
+  setTrack(i + 1);
+  if (showing()) playMusic(); else toast(`Music ${i + 1} will play at midnight`);
+});
+$('sfx').onclick = () => {
+  sfxOn = !sfxOn;
+  $('sfx').textContent = `Firework sounds: ${sfxOn ? 'on' : 'off'}`;
+  $('sfx').classList.toggle('on', sfxOn);
+  $('sfx').setAttribute('aria-pressed', sfxOn);
+};
+$('text').value = $('msg').textContent = MESSAGE;
+$('text').oninput = e => $('msg').textContent = e.target.value;
+fx.addEventListener('pointerdown', e => { if (showing()) launch(e.clientX, Math.min(e.clientY, H * .7)); });
+addEventListener('keydown', e => { if (e.key.toLowerCase() === 'h' && e.target.tagName !== 'TEXTAREA') controls($('panel').hidden); });
+
+setTrack(1);
+tick();
+</script>
+</body>
+</html>
