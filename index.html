@@ -61,6 +61,7 @@ textarea{width:100%;resize:vertical;background:#0006;border:1px solid #7df9ff55;
   <div class="row"><button id="mCount" class="on">Countdown</button><button id="mDemo">Demo</button></div>
   <div class="row" id="tracks"><button class="on">Auld Lang Syne(JD'S BEAT) 1</button><button>Auld Lang Syne(JD'S BEAT) 2</button><button>Auld Lang Syne(Original)</button></div>
   <div class="row"><button id="sfx" aria-pressed="false">Firework sounds: off</button></div>
+  <div class="row"><button id="voice" class="on" aria-pressed="true">Spoken countdown: on</button></div>
   <label>Your message<textarea id="text" rows="2" maxlength="160"></textarea></label>
   <div class="row"><button id="test">Test 10s countdown</button><button id="full">Fullscreen</button></div>
   <div class="row"><button id="hide">Hide controls</button></div>
@@ -82,6 +83,7 @@ const HUES = [0, 25, 48, 110, 175, 205, 270, 320];
 
 let W, H, D, S, mode = 'countdown', target = NEW_YEAR, party = false;
 let rockets = [], sparks = [], flashes = [], nextLaunch = 0;
+let lastSpoken = null, voiceOn = true;
 
 function resize() {
   D = Math.min(devicePixelRatio || 1, 2);
@@ -272,15 +274,30 @@ function unlock() {
     music.muted = true;
     music.play().then(() => { if (!wantMusic) music.pause(); music.muted = false; }).catch(() => music.muted = false);
   }
+  if (canSpeak) speechSynthesis.getVoices(); // warm up voices for the spoken countdown
   unlocked = true; $('hint').hidden = true;
 }
 addEventListener('click', unlock, true);
 addEventListener('keydown', unlock, true);
 
+/* ---------- spoken countdown ---------- */
+const canSpeak = 'speechSynthesis' in window;
+function speakNum(n) {
+  if (!canSpeak || !voiceOn) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(n));
+    u.lang = 'en-US'; u.rate = 1.05; u.pitch = 1.1; u.volume = 1;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+
 /* ---------- modes and countdown ---------- */
 function setMode(m, to = NEW_YEAR) {
   mode = m; target = to; party = false;
   rockets = []; sparks = []; stopMusic();
+  lastSpoken = null;
+  if (canSpeak) speechSynthesis.cancel();
   $('mCount').classList.toggle('on', m === 'countdown');
   $('mDemo').classList.toggle('on', m === 'demo');
   $('count').hidden = m !== 'countdown'; $('greet').hidden = true;
@@ -298,6 +315,7 @@ function tick() {
     return;
   }
   const s = Math.ceil(ms / 1000), final = s <= 10;
+  if (final && s !== lastSpoken) { lastSpoken = s; speakNum(s); }
   const parts = final ? [s] : [s / 86400 | 0, (s / 3600 | 0) % 24, (s / 60 | 0) % 60, s % 60];
   $('count').classList.toggle('final', final);
   $('lead').textContent = final ? 'Get ready!' : 'Counting down to 2027';
@@ -324,6 +342,13 @@ $('sfx').onclick = () => {
   $('sfx').textContent = `Firework sounds: ${sfxOn ? 'on' : 'off'}`;
   $('sfx').classList.toggle('on', sfxOn);
   $('sfx').setAttribute('aria-pressed', sfxOn);
+};
+$('voice').onclick = () => {
+  voiceOn = !voiceOn;
+  $('voice').textContent = `Spoken countdown: ${voiceOn ? 'on' : 'off'}`;
+  $('voice').classList.toggle('on', voiceOn);
+  $('voice').setAttribute('aria-pressed', voiceOn);
+  if (!voiceOn && canSpeak) speechSynthesis.cancel();
 };
 $('text').value = $('msg').textContent = MESSAGE;
 $('text').oninput = e => $('msg').textContent = e.target.value;
